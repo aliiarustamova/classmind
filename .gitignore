@@ -1,23 +1,23 @@
-# Node / Next.js
-node_modules/
-.next/
-out/
-build/
-
-# Environment variables
-.env
-.env.local
-.env.*
-
 # Python
-venv/
+.venv/
 __pycache__/
 *.pyc
 
-# Mac system files
-.DS_Store
+# Local data (don't commit)
+db/
+docs/
+*.sqlite3
+ingest_state.json
 
-# Logs
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+# Next.js / Node
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.turbo/
+node_modules/
+.next/
+out/
+
+# OS/editor
+.DS_Store
+.vscode/

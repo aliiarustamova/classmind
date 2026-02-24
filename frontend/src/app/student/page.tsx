@@ -55,35 +55,52 @@ export default function StudentPage() {
     setMessages((existing) => [...existing, { id: nextId(), ...msg }]);
   }
 
-  function buildAssistantMessage(prompt: string): Omit<ChatMessage, "id"> {
+  // ✅ UPDATED: now calls your real backend instead of demo timeout content
+  async function buildAssistantMessage(prompt: string): Promise<Omit<ChatMessage, "id">> {
+    // Keep your demo refusal trigger if you want
     if (prompt.toLowerCase().includes("quantum")) {
       return { role: "refusal" };
     }
 
-    if (prompt.toLowerCase().includes("error")) {
+    try {
+      const res = await fetch("http://127.0.0.1:8000/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: prompt, k: 5 })
+      });
+
+      if (!res.ok) {
+        return { role: "error", text: `Backend error (${res.status}).` };
+      }
+
+      const data = await res.json();
+
+      // Backend returns sources like: [{ filename, chunk_index, timestamp }, ...]
+      const first = data?.sources?.[0];
+      const citation: Citation | undefined = first
+        ? {
+            material: first.filename ?? "uploaded.pdf",
+            // you don't currently have page/snippet in backend; keep optional
+            page: typeof first.page === "number" ? first.page : undefined,
+            snippet: first.snippet ?? undefined
+          }
+        : undefined;
+
+      return {
+        role: "assistant",
+        text: data?.answer ?? "No answer returned.",
+        citation
+      };
+    } catch (e) {
       return {
         role: "error",
-        text: "Response failed in demo mode. Try another question."
+        text: "Could not reach backend. Is it running on http://127.0.0.1:8000?"
       };
     }
-
-    const citation: Citation = {
-      material: "Lecture_02_BSTs.pdf",
-      page: 8,
-      snippet: "Balance property constrains tree height to O(log n), so search, insert, and delete stay logarithmic."
-    };
-
-    return {
-      role: "assistant",
-      text:
-        mode === "guided"
-          ? "Hint: if each subtree remains close in height, what does that imply about the maximum path from root to leaf?"
-          : "A balanced binary search tree keeps height around O(log n), which keeps search, insert, and delete operations efficient.",
-      citation
-    };
   }
 
-  function sendMessage(text: string) {
+  // ✅ UPDATED: now awaits backend response
+  async function sendMessage(text: string) {
     const prompt = text.trim();
     if (!prompt || busy) return;
 
@@ -91,11 +108,9 @@ export default function StudentPage() {
     setInput("");
     setBusy(true);
 
-    window.setTimeout(() => {
-      const result = buildAssistantMessage(prompt);
-      appendMessage(result);
-      setBusy(false);
-    }, 640);
+    const result = await buildAssistantMessage(prompt);
+    appendMessage(result);
+    setBusy(false);
   }
 
   return (
@@ -107,15 +122,22 @@ export default function StudentPage() {
             Ask course-related questions. All responses stay tied to uploaded materials.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-800">Grounded by uploaded PDFs</span>
+            <span className="rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-800">
+              Grounded by uploaded PDFs
+            </span>
             <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
               {groundedResponseCount} cited response{groundedResponseCount === 1 ? "" : "s"}
             </span>
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">Out-of-scope refusal active</span>
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800">
+              Out-of-scope refusal active
+            </span>
           </div>
         </div>
 
-        <div className="flex-1 space-y-2.5 overflow-y-auto bg-[var(--surface-muted)] p-3 md:space-y-3 md:p-5" aria-live="polite">
+        <div
+          className="flex-1 space-y-2.5 overflow-y-auto bg-[var(--surface-muted)] p-3 md:space-y-3 md:p-5"
+          aria-live="polite"
+        >
           {messages.length === 0 && (
             <div className="animate-reveal reveal-delay-1 rounded-xl border border-slate-200 bg-white p-3.5 md:p-4">
               <h3 className="font-semibold text-slate-900">Start with a focused question</h3>
@@ -188,7 +210,11 @@ export default function StudentPage() {
           })}
 
           {busy && (
-            <div className="animate-fade-up inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2" role="status" aria-label="Generating response">
+            <div
+              className="animate-fade-up inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2"
+              role="status"
+              aria-label="Generating response"
+            >
               <span className="typing-dot" />
               <span className="typing-dot" />
               <span className="typing-dot" />
